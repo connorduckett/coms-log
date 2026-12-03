@@ -154,6 +154,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, f.read(), mimetypes.guess_type(fp)[0] or "application/octet-stream")
         if app.following and self.local and path in ("/api/feed", "/api/days", "/api/day", "/api/search", "/api/export"):
             return self._proxy(path, u.query)
+        if path == "/api/focus":
+            # a second launch of the app asks the running one to come to the front, then quits
+            if not self.local:
+                return self._send(403, {"error": "local only"})
+            if app.window:
+                app.window.focus()
+            return self._send(200, {"app": "Coms Log", "ok": True})
         if path == "/api/state":
             return self._send(200, app.state(full=self.local))
         if path == "/api/feed":

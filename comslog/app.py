@@ -44,9 +44,18 @@ class App:
         self._rerror = None
 
     def start(self):
+        self.start_server()
+        self.start_rest()
+
+    def start_server(self):
+        """Fast: the page the window loads. Everything slow (audio devices, speech model) is start_rest()."""
+        self.server.start()
+
+    def start_rest(self):
+        # opening audio devices can take a while (or hang on a sleeping Dante Virtual Soundcard), so the window
+        # is already up by now and shows the engine/device status as it comes in
         self.tr.start()
         self.audio.apply([] if self.following else self.settings.get("channels"))
-        self.server.start()
         self.updates.start()
 
     # ------------------------------------------------------------------

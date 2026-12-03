@@ -102,6 +102,7 @@ class Shell:
             background_color="#0b1020", transparent=mac, vibrancy=mac, text_select=True)
         self.win.events.shown += self._shown
         self.win.events.closing += self._closing
+        self.win.events.closed += self._closed
         webview.start(debug=bool(os.environ.get("COMSLOG_DEBUG")), private_mode=False,
                       storage_path=os.path.join(self._data(), "webview"))
 
@@ -141,6 +142,37 @@ class Shell:
             self.app.settings.update({"window": geo})
         except Exception as e:
             log.debug("save geometry: %s", e)
+
+    def _closed(self):
+        """The window is gone: quit now. On macOS pywebview only asks the event loop to stop, and that takes
+        effect on the NEXT event, so the app could linger with no window; clicking its Dock icon then just
+        activated the windowless copy and nothing appeared until enough clicks woke it up and it exited."""
+        def bye():
+            t = threading.Thread(target=self.app.stop, daemon=True)
+            t.start()
+            t.join(3)
+            from .instance import clear
+            clear()
+            logging.shutdown()
+            os._exit(0)
+        threading.Thread(target=bye, daemon=True, name="quit").start()
+
+    def focus(self):
+        """Another launch asked for this window: restore it and bring it to the front."""
+        if not self.win:
+            return
+        try:
+            self.win.restore()
+            self.win.show()
+            if sys.platform == "win32" and self.hwnd:
+                import ctypes
+                ctypes.windll.user32.SetForegroundWindow(self.hwnd)
+            elif sys.platform == "darwin":
+                from AppKit import NSApp
+                from PyObjCTools import AppHelper
+                AppHelper.callAfter(lambda: NSApp.activateIgnoringOtherApps_(True))
+        except Exception as e:
+            log.warning("focus: %s", e)
 
     # ------------------------------------------------------------------
     def apply_window_settings(self, s):

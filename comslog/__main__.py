@@ -47,13 +47,44 @@ def selftest():
     os._exit(0)
 
 
+def _log_crashes():
+    """A windowed app has no console: send uncaught errors (main or any thread) to comslog.log."""
+    import threading
+    log = logging.getLogger("comslog")
+    sys.excepthook = lambda t, v, tb: log.critical("uncaught error", exc_info=(t, v, tb))
+    threading.excepthook = lambda a: log.critical("uncaught error in thread %s", getattr(a.thread, "name", "?"),
+                                                  exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
+
+
 def main():
     if "--selftest" in sys.argv:
         return selftest()
     setup_logging()
-    app = App()
-    app.start()
-    if "--headless" in sys.argv:              # server only: open the printed address in a browser
+    _log_crashes()
+    from . import __version__, instance
+    log = logging.getLogger("comslog")
+    log.info("launch %s (pid %d, %s)", __version__, os.getpid(), sys.platform)
+    headless = "--headless" in sys.argv
+    if not headless and instance.focus_running():
+        logging.shutdown()
+        os._exit(0)
+    try:
+        app = App()
+        app.start_server()
+    except Exception:
+        log.exception("startup failed")
+        logging.shutdown()
+        os._exit(1)
+    instance.write(app.server.port)
+
+    def rest():
+        try:
+            app.start_rest()
+        except Exception:
+            log.exception("starting audio / speech model failed")
+    import threading
+    threading.Thread(target=rest, daemon=True, name="startup").start()
+    if headless:                              # server only: open the printed address in a browser
         import time
         print(app.server.local_url, flush=True)
         try:
@@ -65,10 +96,10 @@ def main():
         from .window import Shell
         Shell(app).run()
     # the window is gone: close the audio devices, but never let a stuck driver keep the process alive
-    import threading
     t = threading.Thread(target=app.stop, daemon=True)
     t.start()
     t.join(3)
+    instance.clear()
     logging.shutdown()
     os._exit(0)
 
