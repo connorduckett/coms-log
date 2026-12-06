@@ -51,6 +51,17 @@ class Api:
             return True
         return False
 
+    def open_local_network_settings(self):
+        """macOS: System Settings → Privacy & Security → Local Network."""
+        if sys.platform != "darwin":
+            return False
+        try:
+            subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork"])
+            return True
+        except Exception as e:
+            log.warning("open settings: %s", e)
+            return False
+
     def save_export(self, day, fmt):
         import webview
         fmt = "csv" if fmt == "csv" else "txt"

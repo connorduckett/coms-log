@@ -218,6 +218,7 @@ a{color:color-mix(in srgb,var(--tint) 60%,#fff)}
 .upd svg{width:16px;height:16px;flex:none}
 .upd span{flex:1;min-width:0}
 .upd .btn{padding:5px 11px}
+.upd.lan{background:linear-gradient(140deg,rgba(255,170,40,.32),rgba(255,255,255,.05));border-color:rgba(255,170,40,.6)}
 .toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%) translateY(10px);z-index:9;opacity:0;transition:.2s;pointer-events:none;font-size:13px;font-weight:600;padding:8px 14px;border-radius:12px}
 .toast.show{opacity:1;transform:translateX(-50%)}
 .viewer .local-only{display:none!important}
@@ -247,6 +248,10 @@ body:not(.desk) .desk-only{display:none!important}
   <div class="upd glass local-only" id="upd" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
     <span id="updTxt"></span><button class="btn pri" id="updGo">Download</button><button class="ib" id="updX" title="Hide until the next version">×</button>
+  </div>
+  <div class="upd lan glass local-only" id="lanWarn" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+    <span>macOS is blocking Coms Log from the local network. In System Settings → Privacy &amp; Security → Local Network, turn Coms Log on (if it's on already, turn it off and on again).</span><button class="btn pri desk-only" id="lanGo">Open Settings</button>
   </div>
   <nav class="chips" id="chips"></nav>
 
@@ -369,6 +374,7 @@ async function loadState(){
   if($("#sheet").classList.contains("open")) paintSettings();
 }
 function paintUpdate(){
+  $("#lanWarn").hidden = !S.state?.lan_blocked;
   const u = S.state?.update; const el = $("#upd"); if(!u || !el) return;
   let dismissed = ""; try{ dismissed = localStorage.getItem("cl.updDismissed") || ""; }catch(e){}
   el.hidden = !(u.enabled && u.available && dismissed !== u.latest);
@@ -378,6 +384,7 @@ function paintUpdate(){
 }
 function openUpdate(){ const u = S.state?.update; if(!u) return; if(desk()) pywebview.api.open_url(u.url); else window.open(u.url, "_blank", "noopener"); }
 $("#updGo").onclick = openUpdate;
+$("#lanGo").onclick = () => { if(desk()) pywebview.api.open_local_network_settings(); };
 $("#updX").onclick = () => { try{ localStorage.setItem("cl.updDismissed", S.state.update.latest); }catch(e){} $("#upd").hidden = true; };
 $("#updNow").onclick = async () => { await api("/api/check-updates", {}); $("#updState").textContent = "Checking…"; setTimeout(() => loadState(), 3000); };
 function applyLook(){

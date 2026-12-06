@@ -85,7 +85,10 @@ class App:
         if self.following and full:
             r = self.remote_state() or {}
             s = dict(s, channels=r.get("channels") or [], groups=r.get("groups") or [], keywords=r.get("keywords") or [])
+        if s["share_lan"] or self.following:
+            remote.check_lan()
         out = {"version": __version__, "host": remote.host_name(), "source": "remote" if self.following else "local",
+               "lan_blocked": remote.lan_blocked(),
                "remote": {"url": s.get("remote_url"), "name": s.get("remote_name"), "ok": self._rerror is None,
                           "error": self._rerror} if self.following else None,
                "channels": s["channels"], "groups": s.get("groups") or [], "keywords": s["keywords"],

@@ -4,10 +4,12 @@ A Coms Log with "Share on the network" on answers a small UDP broadcast ("who's 
 can list it by name; nobody has to type an IP address. A copy set to follow it keeps its own window (float on
 top, see-through, tint, text size) and fetches the log from the sharing computer over plain HTTP, read-only.
 """
+import errno
 import json
 import logging
 import re
 import socket
+import sys
 import threading
 import time
 import urllib.error
@@ -19,6 +21,61 @@ from . import __version__
 log = logging.getLogger("comslog.remote")
 DISCOVERY_PORT = 8769
 ASK = b"COMSLOG_DISCOVER_1"
+
+
+# ---------------------------------------------------------------- macOS Local Network permission
+# macOS (15+) asks before an app may talk to other devices on the local network. When Coms Log isn't allowed
+# (refused, or an update counts as a new app because it isn't signed) every LAN send fails with "No route to
+# host" (EHOSTUNREACH) or EPERM while the network itself is fine. Remember when that last happened so the page
+# can say how to fix it, instead of shared logs and following just silently not working.
+_lan_blocked_at = 0.0
+_lan_checked_at = 0.0
+
+
+def _errno(e):
+    for x in (e, getattr(e, "reason", None), getattr(e, "__cause__", None)):
+        n = getattr(x, "errno", None)
+        if n:
+            return n
+    return None
+
+
+def note_lan_error(e):
+    global _lan_blocked_at
+    if sys.platform == "darwin" and _errno(e) in (errno.EHOSTUNREACH, errno.EPERM):
+        if not lan_blocked():
+            log.warning("macOS looks to be blocking local network access (%s)", e)
+        _lan_blocked_at = time.time()
+
+
+def note_lan_ok():
+    global _lan_blocked_at
+    _lan_blocked_at = 0.0
+
+
+def lan_blocked():
+    return sys.platform == "darwin" and time.time() - _lan_blocked_at < 90
+
+
+def check_lan(every=60):
+    """macOS only, while sharing or following: send one empty datagram to the subnet broadcast address on the
+    discovery port (responders ignore anything that isn't a discovery question) to see if the OS lets it out."""
+    global _lan_checked_at
+    if sys.platform != "darwin" or time.time() - _lan_checked_at < every:
+        return
+    _lan_checked_at = time.time()
+    addrs = [a for a in _broadcast_addrs() if a != "255.255.255.255"]
+    if not addrs:
+        return
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        s.sendto(b"\n", (addrs[0], DISCOVERY_PORT))
+        note_lan_ok()
+    except OSError as e:
+        note_lan_error(e)
+    finally:
+        s.close()
 
 
 def host_name():
@@ -79,8 +136,8 @@ class Responder:
                      "channels": len([c for c in self.app.settings.get("channels") if c.get("enabled", True)])}
             try:
                 s.sendto(json.dumps(reply).encode(), addr)
-            except OSError:
-                pass
+            except OSError as e:
+                note_lan_error(e)
         try:
             s.close()
         except OSError:
@@ -109,12 +166,16 @@ def discover(wait=1.6):
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         s.bind(("", 0))
         s.settimeout(0.25)
+        sent = False
         for a in _broadcast_addrs():
             for _ in range(2):
                 try:
                     s.sendto(ASK, (a, DISCOVERY_PORT))
-                except OSError:
-                    pass
+                    sent = True
+                except OSError as e:
+                    note_lan_error(e)
+        if sent:
+            note_lan_ok()
         end = time.time() + wait
         while time.time() < end:
             try:
@@ -148,9 +209,15 @@ def fetch(base, path, timeout=5):
     req = urllib.request.Request(base.rstrip("/") + path, headers={"User-Agent": f"ComsLog/{__version__}"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, r.read(), dict(r.headers)
+            out = r.status, r.read(), dict(r.headers)
     except urllib.error.HTTPError as e:
+        note_lan_ok()
         return e.code, e.read(), dict(e.headers)
+    except OSError as e:          # URLError is an OSError too
+        note_lan_error(e)
+        raise
+    note_lan_ok()
+    return out
 
 
 def probe(base):
