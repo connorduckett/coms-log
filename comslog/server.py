@@ -212,6 +212,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/gate":
             app.set_gate(b.get("ch"), float(b.get("gate_db", -45)))
             return self._send(200, {"ok": True})
+        if path == "/api/install-update":
+            return self._send(200, app.updates.start_install())
         if path == "/api/check-updates":
             app.updates.check_now()
             return self._send(200, {"ok": True})

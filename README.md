@@ -37,8 +37,11 @@ Get the latest from [Releases](https://github.com/connorduckett/coms-log/release
 The first start downloads the speech model (about 145 MB for "Base"), once.
 
 **Updating**: Coms Log checks GitHub for a new version when it starts (and every few hours) and shows a
-banner with a Download button. It never installs anything by itself: download the new zip and replace the old app.
-Your channels, settings, logs and speech model are kept (they live in the data folder, not in the app).
+banner with an **Update** button. Press it and Coms Log downloads the new version from the GitHub release, checks it
+against the release's SHA-256 checksum, replaces itself and restarts; if the swap fails the old copy is put back.
+Nothing is installed until you press Update. On a Mac, open Coms Log from your Applications folder for this to work
+(macOS runs unsigned apps opened straight from Downloads from a read-only copy); if it can't update itself where it
+is, the button downloads the zip instead and you replace the app by hand. Your channels, settings, logs and speech model are kept (they live in the data folder, not in the app).
 Turn the check off under Settings → More.
 
 ## Setting it up

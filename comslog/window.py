@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 log = logging.getLogger("comslog.window")
 
@@ -92,6 +93,7 @@ class Shell:
         self.win = None
         self.hwnd = None
         app.window = self
+        app.updates.quit = self.quit_for_update
 
     def run(self):
         import webview
@@ -153,6 +155,15 @@ class Shell:
             self.app.settings.update({"window": geo})
         except Exception as e:
             log.debug("save geometry: %s", e)
+
+    def quit_for_update(self):
+        """Close the window so the updater can replace the app; exit anyway if the window doesn't close."""
+        def force():
+            time.sleep(6)
+            log.warning("window didn't close for the update; exiting")
+            self._closed()
+        threading.Thread(target=force, daemon=True, name="quit-update").start()
+        self.win.destroy()
 
     def _closed(self):
         """The window is gone: quit now. On macOS pywebview only asks the event loop to stop, and that takes

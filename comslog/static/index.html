@@ -218,6 +218,7 @@ a{color:color-mix(in srgb,var(--tint) 60%,#fff)}
 .upd svg{width:16px;height:16px;flex:none}
 .upd span{flex:1;min-width:0}
 .upd .btn{padding:5px 11px}
+.btn:disabled{opacity:.55;cursor:default}
 .upd.lan{background:linear-gradient(140deg,rgba(255,170,40,.32),rgba(255,255,255,.05));border-color:rgba(255,170,40,.6)}
 .toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%) translateY(10px);z-index:9;opacity:0;transition:.2s;pointer-events:none;font-size:13px;font-weight:600;padding:8px 14px;border-radius:12px}
 .toast.show{opacity:1;transform:translateX(-50%)}
@@ -335,7 +336,7 @@ body:not(.desk) .desk-only{display:none!important}
       <section class="sec" data-s="net">
         <div class="row local-src"><div class="l"><b>Share on the network</b><span>Let phones and other computers on this network follow the log in a browser (read-only).</span></div><label class="sw"><input type="checkbox" id="nShare"><i></i></label></div>
         <div id="nUrls" class="note local-src"></div>
-        <div class="row"><div class="l"><b>Check for updates</b><span id="updState">Looks on GitHub for a newer version at start-up and every few hours. Nothing is installed automatically.</span></div><button class="btn" id="updNow">Check now</button><label class="sw"><input type="checkbox" id="nUpd"><i></i></label></div>
+        <div class="row"><div class="l"><b>Check for updates</b><span id="updState">Looks on GitHub for a newer version at start-up and every few hours. Nothing is installed until you press Update.</span></div><button class="btn pri" id="updDl" hidden>Download</button><button class="btn" id="updNow">Check now</button><label class="sw"><input type="checkbox" id="nUpd"><i></i></label></div>
         <div class="row"><div class="l"><b>About</b><span id="about"></span></div></div>
       </section>
     </div>
@@ -377,13 +378,40 @@ function paintUpdate(){
   $("#lanWarn").hidden = !S.state?.lan_blocked;
   const u = S.state?.update; const el = $("#upd"); if(!u || !el) return;
   let dismissed = ""; try{ dismissed = localStorage.getItem("cl.updDismissed") || ""; }catch(e){}
-  el.hidden = !(u.enabled && u.available && dismissed !== u.latest);
-  $("#updTxt").textContent = `Coms Log ${u.latest} is available (you have ${u.current})`;
+  const ins = u.install || {}, busy = ["downloading", "installing", "restarting"].includes(ins.state);
+  el.hidden = !busy && !(u.enabled && u.available && dismissed !== u.latest);
+  $("#updTxt").textContent = updText(u);
+  const label = ins.state === "error" ? "Download" : u.can_install ? "Update" : "Download";
+  for(const b of [$("#updGo"), $("#updDl")]){ if(!b) continue; b.textContent = label; b.disabled = busy;
+    b.title = u.can_install ? "Download, install and restart Coms Log" : (u.install_blocker || ""); }
+  $("#updX").style.display = busy ? "none" : "";
+  const dl = $("#updDl"); if(dl) dl.hidden = !(u.enabled && (u.available || busy));
   const st = $("#updState");
-  if(st) st.textContent = !u.enabled ? "Off." : u.available ? `Version ${u.latest} is available.` : u.error ? `Couldn't check (${u.error.slice(0,80)}).` : u.checked ? `Up to date (${u.current}). Last checked ${new Date(u.checked*1000).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})}.` : "Checking…";
+  if(st) st.textContent = busy || ins.state === "error" ? updText(u) : !u.enabled ? "Off." : u.available ? `Version ${u.latest} is available.${u.can_install || !u.install_blocker ? "" : " " + u.install_blocker}` : u.error ? `Couldn't check (${u.error.slice(0,80)}).` : u.checked ? `Up to date (${u.current}). Last checked ${new Date(u.checked*1000).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})}.` : "Checking…";
+  clearTimeout(paintUpdate.t);   // follow progress until the app restarts
+  if(busy) paintUpdate.t = setTimeout(() => loadState().catch(() => {}), 700);
 }
-function openUpdate(){ const u = S.state?.update; if(!u) return; if(desk()) pywebview.api.open_url(u.url); else window.open(u.url, "_blank", "noopener"); }
+function updText(u){
+  const ins = u.install || {}, v = ins.version || u.latest;
+  if(ins.state === "downloading") return `Downloading Coms Log ${v}… ${Math.round((ins.progress || 0) * 100)}%`;
+  if(ins.state === "installing") return `Installing Coms Log ${v}…`;
+  if(ins.state === "restarting") return `Restarting into Coms Log ${v}…`;
+  if(ins.state === "error") return `Update failed: ${ins.error || "unknown error"}. Download it instead.`;
+  return `Coms Log ${u.latest} is available (you have ${u.current})`;
+}
+async function openUpdate(){
+  const u = S.state?.update; if(!u) return;
+  if(u.can_install && u.install?.state !== "error"){
+    try{ const r = await api("/api/install-update", {}); if(!r.ok) toast(r.error || "Couldn't start the update"); }
+    catch(e){ toast(`Couldn't start the update (${e.message})`); }
+    return loadState();
+  }
+  const url = u.download || u.url;
+  if(desk()) pywebview.api.open_url(url); else window.open(url, "_blank", "noopener");
+  if(u.download) toast(`Downloading Coms Log ${u.latest} to your Downloads folder`);
+}
 $("#updGo").onclick = openUpdate;
+$("#updDl").onclick = openUpdate;
 $("#lanGo").onclick = () => { if(desk()) pywebview.api.open_local_network_settings(); };
 $("#updX").onclick = () => { try{ localStorage.setItem("cl.updDismissed", S.state.update.latest); }catch(e){} $("#upd").hidden = true; };
 $("#updNow").onclick = async () => { await api("/api/check-updates", {}); $("#updState").textContent = "Checking…"; setTimeout(() => loadState(), 3000); };
