@@ -6,7 +6,7 @@ import threading
 
 from .paths import data_dir
 
-COLORS = ["#5ac8fa", "#ff9f0a", "#30d158", "#ff375f", "#bf5af2", "#ffd60a", "#64d2ff", "#ff6961"]
+COLORS = ["#5ac8fa", "#ff9f0a", "#30d158", "#ff375f", "#bf5af2", "#ffd60a", "#64d2ff", "#ff6961", "#a87543", "#3d7bff", "#ffffff"]
 
 DEFAULTS = {
     "channels": [],              # [{"id","name","color","device","channel","gate_db","enabled"}]
